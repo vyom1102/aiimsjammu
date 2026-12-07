@@ -5,18 +5,9 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../config.dart';
 
-bool isDriverTrackingEnabled(Map<String, dynamic> user) {
-  if (user['userTracking'] != true) return false;
-  final trackingType = user['userTypeForTracking']?.toString().trim().toLowerCase();
-  if (trackingType == 'driver') return true;
-  // Some accounts carry the driver role in roles instead of userTypeForTracking.
-  final roles = user['roles'];
-  return (trackingType == null || trackingType.isEmpty) &&
-      roles is List &&
-      roles.any((role) =>
-          role.toString().trim().toLowerCase() == 'driver' ||
-          role.toString().trim().toLowerCase() == 'role_driver');
-}
+bool isDriverTrackingEnabled(Map<String, dynamic> user) =>
+    user['userTracking'] == true &&
+    user['userTypeForTracking']?.toString().trim().toLowerCase() == 'driver';
 
 /// Sends a signed-in driver's GPS position to the vehicle socket feed.
 class LocationTrackingService {
@@ -36,7 +27,12 @@ class LocationTrackingService {
 
   bool get isTracking => _isTracking;
 
-  Future<bool> startTracking({required String userId, required String name}) async {
+  Future<bool> startTracking({
+    required String userId,
+    required String name,
+    required String accessToken,
+  }) async {
+    if (accessToken.isEmpty) return false;
     if (_isTracking && _userId == userId && _name == name) return true;
     stopTracking();
 
@@ -59,6 +55,8 @@ class LocationTrackingService {
     _isTracking = true;
     _socket = io.io(AppConfig.baseUrl, <String, dynamic>{
       'transports': ['websocket'],
+      'auth': {'x-access-token': accessToken},
+      'extraHeaders': {'x-access-token': accessToken},
       'autoConnect': false,
       'forceNew': true,
       'reconnection': true,

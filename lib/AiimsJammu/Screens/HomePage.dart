@@ -977,7 +977,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final driverName = name == null || name.isEmpty ? 'Driver' : name;
       await userListBox.put('name', driverName);
       if (syncVersion != _trackingSyncVersion || signInBox.get('userId')?.toString() != id) return;
-      await LocationTrackingService().startTracking(userId: id, name: driverName);
+      await LocationTrackingService().startTracking(
+        userId: id,
+        name: driverName,
+        accessToken: token,
+      );
     } catch (error) {
       print('Could not start driver tracking: $error');
     }
