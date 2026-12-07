@@ -8,6 +8,7 @@ import '../../API/RefreshTokenAPI.dart';
 import '../../config.dart';
 import '../../websocket/interactionManager.dart';
 import '../Widgets/Translator.dart';
+import '../Widgets/WebSocketDriver.dart';
 import '/LOGIN%20SIGNUP/SignIn.dart';
 import '/AiimsJammu/Screens/EditProfile.dart';
 import '/AiimsJammu/Screens/FavouriteRGCIScreen.dart';
@@ -87,6 +88,7 @@ class _ProfilePageState extends State<ProfilePage> {
       );
       print(refreshToken);
       if (response.statusCode == 200) {
+        LocationTrackingService().stopTracking();
         await signInBox.clear();
         await userListBox.clear();
         var userInfoBox=Hive.box('UserInformation');

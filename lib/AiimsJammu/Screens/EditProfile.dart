@@ -17,6 +17,7 @@ import '../../API/RefreshTokenAPI.dart';
 import '../../LOGIN SIGNUP/SignIn.dart';
 import '../../config.dart';
 import '../Widgets/Translator.dart';
+import '../Widgets/WebSocketDriver.dart';
 import 'ChangePassword.dart';
 
 class EditProfile extends StatefulWidget {
@@ -579,6 +580,7 @@ class _EditProfileState extends State<EditProfile> {
                   print(userid);
                   print(token);
                   print(signInBox.keys);
+                  LocationTrackingService().stopTracking();
                   signInBox.clear();
                   print("Local database cleared");
                   print(signInBox.keys);

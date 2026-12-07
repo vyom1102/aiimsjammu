@@ -31,6 +31,7 @@ import '../../websocket/NotifIcationSocket.dart';
 import '../../websocket/UserLog.dart';
 import '../../websocket/interactionManager.dart';
 import '../Widgets/Translator.dart';
+import '../Widgets/WebSocketDriver.dart';
 import '/AiimsJammu/Screens/ATMScreen.dart';
 import '/AiimsJammu/Screens/CafeteriaScreen.dart';
 import '/AiimsJammu/Screens/CountersScreen.dart';
@@ -108,6 +109,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     getUserDataFromHive();
+    _syncDriverTracking();
     fetchAndStoreBuildingIds();
     // loadData();
     NotificationSocket.receiveMessage();
@@ -921,6 +923,52 @@ class _HomePageState extends State<HomePage> {
   }
   var DashboardListBox = Hive.box('DashboardList');
   var userListBox = Hive.box('user');
+
+  Future<void> _syncDriverTracking() async {
+    // A cached session must not keep publishing while its role is rechecked.
+    LocationTrackingService().stopTracking();
+    final signInBox = Hive.box('SignInDatabase');
+    final id = signInBox.get('userId')?.toString();
+    var token = signInBox.get('accessToken')?.toString();
+    if (id == null || id.isEmpty || token == null || token.isEmpty) {
+      LocationTrackingService().stopTracking();
+      return;
+    }
+
+    Future<http.Response> loadUser(String accessToken) => http.post(
+      Uri.parse('${AppConfig.baseUrl}/secured/user/get'),
+      body: json.encode({'userId': id}),
+      headers: {
+        'Content-Type': 'application/json',
+        'x-access-token': accessToken,
+      },
+    );
+
+    try {
+      var response = await loadUser(token);
+      if (response.statusCode == 403) {
+        token = await RefreshTokenAPI.refresh();
+        response = await loadUser(token);
+      }
+      if (response.statusCode != 200 || signInBox.get('userId')?.toString() != id) return;
+
+      final user = json.decode(response.body) as Map<String, dynamic>;
+      final driver = isDriverTrackingEnabled(user);
+      await userListBox.put('isDriver', driver);
+      if (!driver) {
+        LocationTrackingService().stopTracking();
+        return;
+      }
+
+      final name = user['name']?.toString().trim();
+      final driverName = name == null || name.isEmpty ? 'Driver' : name;
+      await userListBox.put('name', driverName);
+      if (signInBox.get('userId')?.toString() != id) return;
+      await LocationTrackingService().startTracking(userId: id, name: driverName);
+    } catch (error) {
+      print('Could not start driver tracking: $error');
+    }
+  }
 
   Future<void> checkForReload() async {
     if(userListBox.containsKey('name')){
