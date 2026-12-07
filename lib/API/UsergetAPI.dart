@@ -29,12 +29,9 @@ class UsergetAPI{
 
     if (response.statusCode == 200) {
       Map<String, dynamic> responseBody = json.decode(response.body);
-      print('UsergetAPI FROM API');
-      print(responseBody);
+      print('UsergetAPI response received');
       UsergetAPIModel currentUsergetAPI = UsergetAPIModel.fromJson(responseBody);
       print("response.statusCode--");
-      print(currentUsergetAPI.username);
-      print(currentUsergetAPI.sId);
       print("userTracking");
       UserCredentials().setUserId(currentUsergetAPI.sId!);
       userInfoBox.put("sId", currentUsergetAPI.sId);

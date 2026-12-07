@@ -6,12 +6,12 @@ class UsergetAPIModel {
   String? username;
   bool? emailVerification;
   bool? mobileVerification;
-  Null? photo;
-  Null? gender;
-  Null? dob;
-  List<Null>? disabilities;
+  String? photo;
+  String? gender;
+  String? dob;
+  List<dynamic>? disabilities;
   String? language;
-  Null? googleId;
+  String? googleId;
   String? appId;
   List<String>? roles;
   List<Map<String, dynamic>>? favourites;
@@ -62,7 +62,7 @@ class UsergetAPIModel {
     language = json['language'];
     googleId = json['googleId'];
     appId = json['appId'];
-    roles = json['roles'].cast<String>();
+    roles = (json['roles'] as List?)?.map((role) => role.toString()).toList();
     if (json['favourites'] != null) {
       favourites = [];
       json['favourites'].forEach((v) {
