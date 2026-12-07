@@ -50,7 +50,8 @@ class HomePage extends StatefulWidget {
   _HomePageState createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  int _trackingSyncVersion = 0;
   // bool isConnectedToInternet =true;
   // StreamSubscription? _internetConnection;
   List<dynamic> carouselImages = [];
@@ -108,6 +109,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     getUserDataFromHive();
     _syncDriverTracking();
     fetchAndStoreBuildingIds();
@@ -924,7 +926,13 @@ class _HomePageState extends State<HomePage> {
   var DashboardListBox = Hive.box('DashboardList');
   var userListBox = Hive.box('user');
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncDriverTracking();
+  }
+
   Future<void> _syncDriverTracking() async {
+    final syncVersion = ++_trackingSyncVersion;
     // A cached session must not keep publishing while its role is rechecked.
     LocationTrackingService().stopTracking();
     final signInBox = Hive.box('SignInDatabase');
@@ -950,12 +958,17 @@ class _HomePageState extends State<HomePage> {
         token = await RefreshTokenAPI.refresh();
         response = await loadUser(token);
       }
-      if (response.statusCode != 200 || signInBox.get('userId')?.toString() != id) return;
+      if (response.statusCode != 200) {
+        print('Driver tracking role check failed: HTTP ${response.statusCode}');
+        return;
+      }
+      if (syncVersion != _trackingSyncVersion || signInBox.get('userId')?.toString() != id) return;
 
       final user = json.decode(response.body) as Map<String, dynamic>;
       final driver = isDriverTrackingEnabled(user);
       await userListBox.put('isDriver', driver);
       if (!driver) {
+        print('Driver tracking disabled: account is not an enabled driver');
         LocationTrackingService().stopTracking();
         return;
       }
@@ -963,7 +976,7 @@ class _HomePageState extends State<HomePage> {
       final name = user['name']?.toString().trim();
       final driverName = name == null || name.isEmpty ? 'Driver' : name;
       await userListBox.put('name', driverName);
-      if (signInBox.get('userId')?.toString() != id) return;
+      if (syncVersion != _trackingSyncVersion || signInBox.get('userId')?.toString() != id) return;
       await LocationTrackingService().startTracking(userId: id, name: driverName);
     } catch (error) {
       print('Could not start driver tracking: $error');
@@ -1088,6 +1101,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     _scrollController.dispose();
     // _internetConnection?.cancel();

@@ -43,6 +43,7 @@ class SignInAPI{
         signInBox.put("accessToken", responseBody["accessToken"]);
         signInBox.put("refreshToken", responseBody["refreshToken"]);
         signInBox.put("userId", responseBody["payload"]["userId"]);
+        signInBox.put("loginIdentifier", username.trim());
         List<dynamic> roles = responseBody["payload"]["roles"];
         print(responseBody["payload"]["roles"].runtimeType);
         signInBox.put("roles", roles);

@@ -18,6 +18,7 @@ import '../../LOGIN SIGNUP/SignIn.dart';
 import '../../config.dart';
 import '../Widgets/Translator.dart';
 import '../Widgets/WebSocketDriver.dart';
+import '../Widgets/UserContact.dart';
 import 'ChangePassword.dart';
 
 class EditProfile extends StatefulWidget {
@@ -140,8 +141,13 @@ class _EditProfileState extends State<EditProfile> {
       userId = signInBox.get("userId");
       accessToken = signInBox.get('accessToken');
       refreshToken = signInBox.get('refreshToken');
-      _nameController.text = userListBox.get('name');
-      _emailController.text = userListBox.get('username');
+      _nameController.text = userListBox.get('name')?.toString() ?? '';
+      _emailController.text = firstAvailableContact([
+        userListBox.get('username'),
+        userListBox.get('email'),
+        userListBox.get('mobile'),
+        signInBox.get('loginIdentifier'),
+      ]) ?? '';
       uploadedimage = userListBox.get('photo');
 
     });
@@ -149,7 +155,7 @@ class _EditProfileState extends State<EditProfile> {
   print(uploadedimage);
   print(userListBox.get('photo'));
     if (userId != null) {
-      if(_nameController.text.isEmpty || uploadedimage==null ) {
+      if(_nameController.text.isEmpty || _emailController.text.isEmpty || uploadedimage==null ) {
       getUserDetails();
       }else{
         print("name and email from database");
@@ -177,14 +183,18 @@ class _EditProfileState extends State<EditProfile> {
       if (response.statusCode == 200) {
 
         Map<String, dynamic> responseBody = json.decode(response.body);
-        _emailController.text = responseBody["username"];
         originalName = responseBody["name"];
 
         print("originalName");
         print(originalName);
         setState(() {
           // originalName = responseBody["name"];
-          _emailController.text = responseBody["username"]??"Not Available";
+          _emailController.text = firstAvailableContact([
+            responseBody['username'],
+            responseBody['email'],
+            responseBody['mobile'],
+            Hive.box('SignInDatabase').get('loginIdentifier'),
+          ]) ?? '';
           _nameController.text = responseBody["name"]??"User";
           uploadedimage = responseBody["photo"]??"not available";
 
@@ -258,7 +268,6 @@ class _EditProfileState extends State<EditProfile> {
       final response = await http.put(
         Uri.parse(updateUrl),
         body: json.encode({
-          "email": _emailController.text,
           "name": _nameController.text,
           "photo":uploadedimage
         }),
@@ -353,7 +362,6 @@ class _EditProfileState extends State<EditProfile> {
       final response = await http.put(
         Uri.parse(updateUrl),
         body: json.encode({
-          "email": _emailController.text,
           "name": _nameController.text,
         }),
         headers: {

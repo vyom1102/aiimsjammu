@@ -9,6 +9,7 @@ import '../../config.dart';
 import '../../websocket/interactionManager.dart';
 import '../Widgets/Translator.dart';
 import '../Widgets/WebSocketDriver.dart';
+import '../Widgets/UserContact.dart';
 import '/LOGIN%20SIGNUP/SignIn.dart';
 import '/AiimsJammu/Screens/EditProfile.dart';
 import '/AiimsJammu/Screens/FavouriteRGCIScreen.dart';
@@ -37,7 +38,6 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
-    checkForReload();
     getUserDataFromHive();
   }
   var userListBox = Hive.box('user');
@@ -115,17 +115,15 @@ class _ProfilePageState extends State<ProfilePage> {
       accessToken = signInBox.get("accessToken");
       refreshToken = signInBox.get("refreshToken");
       name = userlistBox.get("name");
-      username = userlistBox.get("username");
-      print("tokenrr");
-      print(refreshToken);
+      username = firstAvailableContact([
+        userlistBox.get('username'),
+        userlistBox.get('email'),
+        userlistBox.get('mobile'),
+        signInBox.get('loginIdentifier'),
+      ]);
     });
-    if (name == null) {
     if (userId != null && accessToken != null && refreshToken != null) {
-      // If user ID, access token, and refresh token are available, call API
-      getUserDetails();
-    }
-    } else {
-      // Handle case where user ID, access token, or refresh token is missing
+      await getUserDetails();
     }
   }
 
@@ -143,18 +141,24 @@ class _ProfilePageState extends State<ProfilePage> {
       );
       print("user get");
     print(response.statusCode);
-    print(response.body);
 
       if (response.statusCode == 200) {
         Map<String, dynamic> responseBody = json.decode(response.body);
         setState(() {
           name = responseBody["name"];
           emailAddress = responseBody["email"];
-          username = responseBody["username"];
+          username = firstAvailableContact([
+            responseBody['username'],
+            responseBody['email'],
+            responseBody['mobile'],
+            signInBox.get('loginIdentifier'),
+          ]);
           uploadedimage = responseBody['photo'];
-          isDriver = responseBody["userTracking"]??false;
+          isDriver = isDriverTrackingEnabled(responseBody);
           userListBox.put('name', name);
-          userListBox.put('username',username);
+          userListBox.put('username', username);
+          userListBox.put('email', responseBody['email']);
+          userListBox.put('mobile', responseBody['mobile']);
           userListBox.put('photo', uploadedimage);
           userListBox.put('isDriver', isDriver);
           print("userTracking11");
@@ -322,7 +326,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             padding: const EdgeInsets.symmetric(horizontal: 8.0),
                             child: TranslatorWidget(
 
-                              username??"Not Available",
+                              username ?? "Not Available",
                               style: TextStyle(
 
                                 color: Color(0xFF8D8C8C),

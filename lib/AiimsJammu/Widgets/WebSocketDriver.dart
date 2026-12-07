@@ -5,9 +5,18 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../config.dart';
 
-bool isDriverTrackingEnabled(Map<String, dynamic> user) =>
-    user['userTracking'] == true &&
-    user['userTypeForTracking']?.toString().trim().toLowerCase() == 'driver';
+bool isDriverTrackingEnabled(Map<String, dynamic> user) {
+  if (user['userTracking'] != true) return false;
+  final trackingType = user['userTypeForTracking']?.toString().trim().toLowerCase();
+  if (trackingType == 'driver') return true;
+  // Some accounts carry the driver role in roles instead of userTypeForTracking.
+  final roles = user['roles'];
+  return (trackingType == null || trackingType.isEmpty) &&
+      roles is List &&
+      roles.any((role) =>
+          role.toString().trim().toLowerCase() == 'driver' ||
+          role.toString().trim().toLowerCase() == 'role_driver');
+}
 
 /// Sends a signed-in driver's GPS position to the vehicle socket feed.
 class LocationTrackingService {
@@ -23,6 +32,7 @@ class LocationTrackingService {
   String? _name;
   bool _isTracking = false;
   bool _readingPosition = false;
+  bool _hasEmitted = false;
 
   bool get isTracking => _isTracking;
 
@@ -30,13 +40,19 @@ class LocationTrackingService {
     if (_isTracking && _userId == userId && _name == name) return true;
     stopTracking();
 
-    if (!await Geolocator.isLocationServiceEnabled()) return false;
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      print('Driver tracking paused: location services disabled');
+      return false;
+    }
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
     if (permission != LocationPermission.whileInUse &&
-        permission != LocationPermission.always) return false;
+        permission != LocationPermission.always) {
+      print('Driver tracking paused: location permission unavailable');
+      return false;
+    }
 
     _userId = userId;
     _name = name;
@@ -49,7 +65,12 @@ class LocationTrackingService {
       'reconnectionAttempts': 5,
       'reconnectionDelay': 2000,
     });
-    _socket!.onConnect((_) => _sendLocation());
+    _socket!.onConnect((_) {
+      print('Driver tracking socket connected');
+      _sendLocation();
+    });
+    _socket!.onConnectError((error) => print('Driver tracking socket connection failed: $error'));
+    _socket!.onDisconnect((_) => print('Driver tracking socket disconnected'));
     _socket!.connect();
     _locationTimer = Timer.periodic(
       const Duration(seconds: 3), (_) => _sendLocation(),
@@ -78,6 +99,10 @@ class LocationTrackingService {
         'beaconLat': '',
         'beaconLng': '',
       });
+      if (!_hasEmitted) {
+        _hasEmitted = true;
+        print('Driver location emitted to socket');
+      }
     } catch (error) {
       print('Driver location unavailable: $error');
     } finally {
@@ -88,6 +113,7 @@ class LocationTrackingService {
   void stopTracking() {
     _isTracking = false;
     _readingPosition = false;
+    _hasEmitted = false;
     _locationTimer?.cancel();
     _locationTimer = null;
     _socket?.disconnect();
