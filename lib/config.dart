@@ -20,7 +20,7 @@ class AppConfig {
     if (baseUrl == 'https://dev.iwayplus.in') {
       return 'GeSrLvAGmj9bWAP6m1luJGSlyXjypUj+3KkBalrEEf4=';
     } else {
-      return 'GeSrLvAGmj9bWAP6m1luJGSlyXjypUj+3KkBalrEEf4=';
+      return 'TtcuUZ1JK26FJ7rxqp36OCQflajb1RYIIiv481l764k=';
     }
   }
 
@@ -28,7 +28,7 @@ class AppConfig {
     if (baseUrl == 'https://dev.iwayplus.in') {
       return 'd52f6110-c69a-11ef-aa4e-e7aa7912987a';
     } else {
-      return '8412dc40-d741-11f0-b9f0-9f755e230c44';
+      return '98f13750-c905-11f0-b802-d78f56bdcf4f';
     }
   }
   /// Venue loaded by the hosted Iwayplus map (see service/VenueMapScreen.dart).
