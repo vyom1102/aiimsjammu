@@ -56,6 +56,15 @@ subprojects {
 }
 
 
+// AGP 9 checks AAR metadata in library modules too; old plugins still compile
+// against API 33, which current androidx rejects. Raise them to 34 (the minimum).
+subprojects { p ->
+    p.afterEvaluate {
+        if (p.plugins.hasPlugin("com.android.library") && (p.android.compileSdk ?: 0) < 34) {
+            p.android.compileSdk = 34
+        }
+    }
+}
 subprojects {
     project.evaluationDependsOn(':app')
 }
