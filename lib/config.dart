@@ -7,7 +7,6 @@ import 'AA/language.dart';
 class AppConfig {
   static String appID = "com.iwayplus.aiimsjammu";
 
-
   static String get baseUrl {
     if (kDebugMode) {
       return 'https://maps.iwayplus.in';
@@ -31,6 +30,20 @@ class AppConfig {
       return '98f13750-c905-11f0-b802-d78f56bdcf4f';
     }
   }
+
+  /// Send the venue API key the same way as the kiosk app.
+  static Uri apiUri(String url) {
+    final uri = Uri.parse(url);
+    final base = Uri.parse(baseUrl);
+    if (uri.host != base.host || !uri.path.startsWith('/secured/')) {
+      return uri;
+    }
+    return uri.replace(queryParameters: {
+      ...uri.queryParameters,
+      'api_key': Authorization,
+    });
+  }
+
   /// Venue loaded by the hosted Iwayplus map (see service/VenueMapScreen.dart).
   static const String venueName = 'AIIMSJAMMU';
 
@@ -41,6 +54,7 @@ class AppConfig {
     _language = Language.fromString(value);
     languageNotifier.value = value;
   }
+
   static String get languageCode => _language.code;
 }
 
@@ -54,10 +68,9 @@ String encryptDecrypt(String input) {
   return result.toString();
 }
 
-String EncryptedbodyForApi(Map<String, dynamic> data){
+String EncryptedbodyForApi(Map<String, dynamic> data) {
   final jsonEncoder = JsonEncoder();
-  var finalData=jsonEncoder.convert(data);
+  var finalData = jsonEncoder.convert(data);
   final encryptedData = encryptDecrypt(finalData);
-  return json.encode({"encryptedData":encryptedData});
+  return json.encode({"encryptedData": encryptedData});
 }
-

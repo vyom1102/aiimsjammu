@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 import 'dart:ui';
 import 'package:bluetooth_enable_fork/bluetooth_enable_fork.dart';
@@ -43,6 +42,7 @@ import 'package:http/http.dart' as http;
 import '/AiimsJammu/Widgets/LocationIdFunction.dart';
 import '../Widgets/ImageCarouse.dart';
 import 'PharmacyScreen.dart';
+import '../Widgets/landmark_data_source.dart';
 
 //hospital id = 6673e7a3b92e69bc7f4b40ae
 class HomePage extends StatefulWidget {
@@ -60,8 +60,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   List<dynamic> directory=[];
   Map<String, dynamic> allLandmarkData = {};
   List<String> globalBuildingIds = [];
-  List<String> AiimsJammuBuildingIds = ["67986e4114ef508e9429a5ad", "66794105b80a6778c53c4856", "6798c6df96af63c3e82659ec", "6798c81c96af63c3e826add3", "6798c8fa96af63c3e8277db2", "6798c99e96af63c3e828203d", "6798ca0396af63c3e828c472", "6798ce3596af63c3e8294dbc", "679ca3fde7e7001d98497002"];
-  bool _isLoading = false;
   List<dynamic> filteredLandmarks = [];
   String? selectedlandmarkpolyId;
   double? buildingstartX = 32.5637551;
@@ -104,11 +102,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   List<dynamic> _filteredDoctors = [];
   Widget? mapPreview;
   Map<dynamic, dynamic> combinedLandmarkData = {};
+  late Future<List<Map<String, dynamic>>> _mainServicesFuture;
   final ws = wsocket("com.iwayplus.aiimsjammu");
 
   @override
   void initState() {
     super.initState();
+    _mainServicesFuture = _fetchServiceData();
     WidgetsBinding.instance.addObserver(this);
     getUserDataFromHive();
     _syncDriverTracking();
@@ -123,8 +123,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     versionApiCheck();
     checkForReload();
     versionApiCall();
-    fetchAllLandmarkData();
-    setInitialLandmarkData();
     isUserValid();
     checkPermission();
     requestNotificationPermission();
@@ -186,356 +184,113 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // Permission denied, handle accordingly
     }
   }
-  Future<void> fetchAllLandmarkData() async {
-    if (globalBuildingIds.isEmpty) {
-      await fetchAndStoreBuildingIds();
-    }
-    for (var buildingId in globalBuildingIds) {
-      await fetchLandmarkData(buildingId);
-    }
-  }
   Future<void> fetchAndStoreBuildingIds() async {
-    // Open the Hive box
-    var buildingIdsBox = await Hive.openBox('BuildingIds');
-    // Retrieve building IDs from the box
-    if (buildingIdsBox.containsKey("buildingId")) {
-      globalBuildingIds = List<String>.from(
-          buildingIdsBox.get('buildingId')
-      );
-    }else{
-      print("Aiims jammu ids");
-      setState(() {
-        globalBuildingIds = AiimsJammuBuildingIds;
-
-      });
-    }
-
-
-    setState(() {
-      _isLoading = true;
-    });
-    await setInitialLandmarkData();
-    await DataVersionCheckForLandmarks();
-    setState(() {
-      _isLoading = false;
-    });
-    print("Global Building IDs: $globalBuildingIds");
-  }
-  // Future<void> setInitialLandmarkData() async{
-  //   for(String buildingId in globalBuildingIds) {
-  //     var landmarkDataBox = await Hive.openBox('LandmarkDataBox');
-  //     var data = await landmarkDataBox.get('landmarkData_$buildingId');
-  //     setState(() {
-  //       allLandmarkData[buildingId] = data;
-  //     });
-  //
-  //     print("no data changed in landmark $buildingId");
-  //   }
-  // }
-  Future<void> setInitialLandmarkData() async {
-    bool shouldFetch = false;
-    var landmarkDataBox = await Hive.openBox('LandmarkDataBox');
-
-    for (String buildingId in globalBuildingIds) {
-      var data = await landmarkDataBox.get('landmarkData_$buildingId');
-
-      if (data != null) {
-        setState(() {
-          allLandmarkData[buildingId] = data;
-        });
-        print("Landmark data loaded from cache for $buildingId");
-      } else {
-        print("No data found for $buildingId, will fetch from API.");
-        shouldFetch = true;
-      }
-    }
-
-    if (shouldFetch) {
-      await fetchLandmarkDataAccToVenue("AIIMSJAMMU");
-    }
-  }
-
-  Future<void>DataVersionCheckForLandmarks() async {
-    print("in data version");
-    for(String buildingId in globalBuildingIds){
-      print("building data version for $buildingId");
-      await fetchDataVersion(buildingId: buildingId);
-    }
-  }
-  Future<Map<String, dynamic>> fetchDataVersion({
-    required String buildingId,
-  }) async {
     try {
-      final Uri url = Uri.parse('${AppConfig.baseUrl}/secured/data-version');
-      final headers = {
-        'Content-Type': 'application/json',
-        'x-access-token': '$accessToken',
-      };
-      final body = json.encode({
-        "building_ID": buildingId,
-      });
-
-      final response = await http.post(
-        url,
-        headers: headers,
-        body: body,
-      );
-      print("status code for data version ${response.statusCode}");
-      if (response.statusCode == 200) {
-        final Map<String, dynamic> responseData = json.decode(response.body);
-        if (responseData["status"] == true) {
-          final versionData = responseData["versionData"];
-          final int polylineVersion = versionData["polylineDataVersion"];
-          final int landmarksVersion = versionData["landmarksDataVersion"];
-
-          var box = await Hive.openBox('DataVersion');
-          final storedPolylineVersion = box.get('${buildingId}_polylineVersion', defaultValue: -1);
-          final storedLandmarksVersion = box.get('${buildingId}_landmarksVersion', defaultValue: -1);
-          print("storedLandmarksVersion for $buildingId is $storedLandmarksVersion");
-          print("storedPolylineVersion for $buildingId is $storedPolylineVersion");
-
-          if ( landmarksVersion != storedLandmarksVersion) {
-            print("data changed for $buildingId");
-            await box.put('${buildingId}_landmarksVersion', landmarksVersion);
-            await fetchLandmarkData(buildingId);
-          }else{
-
-            var landmarkDataBox = await Hive.openBox('LandmarkDataBox');
-            var data = await landmarkDataBox.get('landmarkData_$buildingId');
-            setState(() {
-              allLandmarkData[buildingId] = data;
-            });
-            print("no data changed in landmark $buildingId");
-          }
-        }
-        return responseData;
-      }else if(response.statusCode == 403){
-        String newAccessToken = await RefreshTokenAPI.refresh();
-        accessToken = newAccessToken;
-        return fetchDataVersion(buildingId: buildingId);
-      } else {
-        var landmarkDataBox = await Hive.openBox('LandmarkDataBox');
-        var data = await landmarkDataBox.get('landmarkData_$buildingId');
+      final cached = await LandmarkDataSource.readCachedVenue();
+      if (!mounted) return;
+      if (cached.isNotEmpty) {
         setState(() {
-          allLandmarkData[buildingId] = data;
+          globalBuildingIds = cached.keys.toList();
+          allLandmarkData = Map<String, dynamic>.from(cached);
         });
-        print("no data changed in landmark else $buildingId");
-        throw HttpException('Failed to fetch data version: ${response.reasonPhrase}');
       }
-    } catch (e) {
-      var landmarkDataBox = await Hive.openBox('LandmarkDataBox');
-      var data = await landmarkDataBox.get('landmarkData_$buildingId');
+
+      final fresh = await LandmarkDataSource.refreshVenue();
+      if (!mounted) return;
       setState(() {
-        allLandmarkData[buildingId] = data;
+        globalBuildingIds = fresh.keys.toList();
+        allLandmarkData = Map<String, dynamic>.from(fresh);
+        _mainServicesFuture = _fetchServiceData();
       });
-      print("no data changed in landmark $buildingId");
-      throw Exception('Error fetching data version: $e');
-    }
-  }
-  Future<void> fetchLandmarkData(String buildingId) async {
-
-    var headers = {
-      'Content-Type': 'application/json',
-      'x-access-token': '$accessToken'
-    };
-
-    var request = http.Request(
-      'POST',
-      Uri.parse('${AppConfig.baseUrl}/secured/landmarks'),
-    );
-    request.body = json.encode({"id": buildingId});
-    request.headers.addAll(headers);
-
-    http.StreamedResponse response = await request.send();
-
-    if (response.statusCode == 200) {
-      String responseData = await response.stream.bytesToString();
-      var data = jsonDecode(responseData);
-
-      // Save data in Hive for caching
-      var landmarkDataBox = await Hive.openBox('LandmarkDataBox');
-      await landmarkDataBox.put('landmarkData_$buildingId', data);
-      print("Landmark data stored for building a $buildingId");
-
-      // Update state and store landmark data
-      setState(() {
-        allLandmarkData[buildingId] = data;
-        // landmarkData = data;
-      });
-
-
-    } else if (response.statusCode == 403) {
-      // Refresh the access token and retry the request
-      accessToken = await RefreshTokenAPI.refresh();
-      await fetchLandmarkData(buildingId);
-    } else {
-      print("Error: ${response.reasonPhrase}");
-    }
-
-    // Add landmarks for the specified floor
-    // await addLandmarksForFloor(buildingId, currentFloor);
-  }
-  Future<void> fetchLandmarkDataAccToVenue(String venueName) async {
-    var headers = {
-      'Content-Type': 'application/json',
-      'x-access-token': '$accessToken'
-    };
-
-    var request = http.Request(
-      'POST',
-      Uri.parse('${AppConfig.baseUrl}/secured/landmarks-venue'),
-    );
-    request.body = json.encode({"venueName": venueName});
-    request.headers.addAll(headers);
-
-    http.StreamedResponse response = await request.send();
-    print("fetchLandmarkDataAccToVenue");
-    print(response.statusCode);
-    if (response.statusCode == 200) {
-      String responseData = await response.stream.bytesToString();
-      var data = jsonDecode(responseData);
-      print(data);
-      // Save each building's landmark data in Hive
-      var landmarkDataBox = await Hive.openBox('LandmarkDataBox');
-
-      data.forEach((buildingId, buildingData) async {
-        await landmarkDataBox.put('landmarkData_$buildingId', buildingData);
-        print("Landmarkvenue data stored for building $buildingId");
-        print(landmarkDataBox.get('landmarkData_$buildingId'));
-        // Update state with each building's data
-        setState(() {
-          allLandmarkData[buildingId] = buildingData;
-        });
-      });
-
-    } else if (response.statusCode == 403) {
-      // Refresh the access token and retry the request
-      accessToken = await RefreshTokenAPI.refresh();
-      await fetchLandmarkDataAccToVenue(venueName);
-    } else {
-      print("Error: ${response.reasonPhrase}");
+    } catch (error) {
+      debugPrint('Unable to refresh AIIMSJAMMU landmarks: $error');
     }
   }
 
-  Future<void> filterLandmarks(String? type, int floorInt,{String? washroomType}) async {
-    print("in filter landmark $type , $floorInt");
-    if (allLandmarkData.isEmpty) return;
-
-    print("in all landmarkdata");
-    List<dynamic> landmarks = [];
-
-    // final landmarks = allLandmarkData[globalBuildingIds[1]]?['landmarks'] as List;
-    for (var buildingId in globalBuildingIds) {
-      if (allLandmarkData[buildingId]?['landmarks'] != null) {
-        landmarks.addAll(allLandmarkData[buildingId]['landmarks'] as List);
+  Future<void> filterLandmarks(String? type, int floorInt, {String? washroomType}) async {
+    final landmarks = <dynamic>[];
+    if (allLandmarkData.isEmpty) {
+      try {
+        final cached = await LandmarkDataSource.readCachedVenue();
+        allLandmarkData = Map<String, dynamic>.from(cached.isNotEmpty
+            ? cached
+            : await LandmarkDataSource.refreshVenue());
+      } catch (error) {
+        debugPrint('Unable to load nearby amenities: $error');
       }
     }
-    String? selectedWashroomType =washroomType??"male";
+    for (final data in allLandmarkData.values) {
+      if (data is Map && data['landmarks'] is List) {
+        landmarks.addAll(data['landmarks'] as List);
+      }
+    }
+    if (!mounted) return;
 
-    // // If the user selected washroom, ask for male or female
-    // if (type?.toLowerCase() == 'washroom') {
-    //   selectedWashroomType = await showDialog<String>(
-    //     context: context,
-    //     builder: (BuildContext context) {
-    //       return AlertDialog(
-    //         title: const Text('Select Washroom Type'),
-    //         content: Column(
-    //           mainAxisSize: MainAxisSize.min,
-    //           children: [
-    //             ListTile(
-    //               title: const Text('Male'),
-    //               onTap: () {
-    //                 Navigator.pop(context, 'male');
-    //               },
-    //             ),
-    //             ListTile(
-    //               title: const Text('Female'),
-    //               onTap: () {
-    //                 Navigator.pop(context, 'female');
-    //               },
-    //             ),
-    //           ],
-    //         ),
-    //       );
-    //     },
-    //   );
-    //
-    //   // If the user cancels the selection, exit the function
-    //   if (selectedWashroomType == null) return;
-    // }
-
+    final requestedType = type?.trim().toLowerCase();
     filteredLandmarks = landmarks.where((landmark) {
-      bool floorMatch = landmark['floor'] == floorInt;
-      String landmarkType = landmark['element']['subType']?.toString().toLowerCase() ?? '';
-
-      // Check washroom type if washroom is selected
-      if (type?.toLowerCase() == 'washroom') {
-        String washroomType = landmark['properties']['washroomType']?.toString().toLowerCase() ?? '';
-        return floorMatch && landmarkType == 'restroom' && washroomType == selectedWashroomType;
-      }
-
-      switch (type?.toLowerCase()) {
-        case 'lift':
-          return floorMatch && landmarkType == 'lift';
-        case 'entry':
-          return floorMatch && landmarkType == 'main entry';
-        case 'pharmacy':
-          return floorMatch && landmarkType == 'pharmacy';
-        case 'drinkingwater':
-          return floorMatch && landmarkType == 'drinkingwater';
-        case 'food and drinks':
-          return floorMatch && landmarkType == 'food and drinks';
-        case 'atm':
-          return floorMatch && landmarkType == "atm";
+      if (landmark is! Map || landmark['floor'] != floorInt) return false;
+      final element = landmark['element'];
+      final properties = landmark['properties'];
+      if (element is! Map || properties is! Map) return false;
+      final subtype = element['subType']?.toString().toLowerCase() ?? '';
+      switch (requestedType) {
+        case 'washroom':
+          return subtype == 'restroom' &&
+              (washroomType == null ||
+                  properties['washroomType']?.toString().toLowerCase() ==
+                      washroomType.toLowerCase());
         case 'transport':
-          return floorMatch && (landmarkType == "transportation service till building" || landmarkType == "Pick-up / Drop-off Point");
+          return subtype == 'transportation service till building' ||
+              subtype == 'pick-up / drop-off point';
+        case 'entry':
+          return subtype == 'main entry';
+        case 'lift':
+        case 'pharmacy':
+        case 'drinkingwater':
+        case 'food and drinks':
+        case 'atm':
+          return subtype == requestedType;
         default:
-          return floorMatch;
+          return false;
       }
     }).toList();
 
-    if (filteredLandmarks.isNotEmpty) {
-      // Find nearest landmark based on current position
-      Map<dynamic, dynamic> nearestLandmark = filteredLandmarks[0];
-      double minDistance = double.infinity;
-      buildingstartY = userLoc!.longitude;
-      buildingstartX = userLoc!.latitude;
-      print("user loccc");
-      print(buildingstartX);
-      print(buildingstartY);
-      print(nearestLandmark);
-      for (var landmark in filteredLandmarks) {
+    if (filteredLandmarks.isEmpty) {
+      Fluttertoast.showToast(msg: 'No nearby ${type ?? 'amenity'} found');
+      return;
+    }
 
-        double landmarkX = double.parse(landmark['properties']['latitude']);
-        double landmarkY = double.parse(landmark['properties']['longitude']);
-
-        double distance = sqrt(
-            pow(buildingstartX! - landmarkX, 2) +
-                pow(buildingstartY! - landmarkY, 2)
-        );
-
-        if (distance < minDistance) {
-          minDistance = distance;
-          nearestLandmark = landmark;
-        }
+    // Use the campus center until a real location fix is available.
+    final position = userLoc;
+    final latitude = position?.latitude ?? buildingstartX!;
+    final longitude = position?.longitude ?? buildingstartY!;
+    Map<dynamic, dynamic>? nearestLandmark;
+    var minDistance = double.infinity;
+    for (final landmark in filteredLandmarks) {
+      final properties = landmark['properties'] as Map;
+      final landmarkLatitude =
+          double.tryParse(properties['latitude']?.toString() ?? '');
+      final landmarkLongitude =
+          double.tryParse(properties['longitude']?.toString() ?? '');
+      if (landmarkLatitude == null || landmarkLongitude == null) continue;
+      final distance = sqrt(pow(latitude - landmarkLatitude, 2) +
+          pow(longitude - landmarkLongitude, 2));
+      if (distance < minDistance) {
+        minDistance = distance;
+        nearestLandmark = landmark;
       }
+    }
 
-      print('Nearest ${type ?? 'all'} landmark on floor $floorInt in building :');
-      print(nearestLandmark);
-      print(nearestLandmark['_id']);
-      setState(() {
-        selectedlandmarkpolyId = nearestLandmark['properties']['polyId']??nearestLandmark['_id'];
-
-      });
-      print('selectedlandmarkpolyId from nearby amenities');
-      print(selectedlandmarkpolyId);
-      if (selectedlandmarkpolyId != null) {
-        await NavigationService.startLandmarkNavigation(context, selectedlandmarkpolyId!);
-      }
-
-    } else {
-      print('No landmarks found of type: ${type ?? 'all'} on floor $floorInt in building');
-      Fluttertoast.showToast(msg: "Error finding nearby $type ");
+    final destination = nearestLandmark?['properties']?['polyId'] ??
+        nearestLandmark?['_id'];
+    if (destination == null || destination.toString().isEmpty) {
+      Fluttertoast.showToast(msg: 'No nearby ${type ?? 'amenity'} found');
+      return;
+    }
+    selectedlandmarkpolyId = destination.toString();
+    if (mounted) {
+      await NavigationService.startLandmarkNavigation(
+          context, selectedlandmarkpolyId!);
     }
   }
 
@@ -623,7 +378,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState((){
       isLocating=true;
     });
-    userLoc= await getUsersCurrentLatLng();
+    try {
+      userLoc = await getUsersCurrentLatLng();
+    } catch (error) {
+      debugPrint('Unable to get current location: $error');
+    }
     if(mounted){
       setState(() {
         isLocating=false;
@@ -635,13 +394,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<Position?> getUsersCurrentLatLng()async{
     if (await Permission.location.isGranted) {
-      Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+      Position position = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high)
+          .timeout(const Duration(seconds: 5));
       return position;
 
     }
     else{
-      Position pos=Position(longitude: 77.1852061, latitude:  28.5436197, timestamp: DateTime.now(), accuracy: 100, altitude: 1, altitudeAccuracy: 100, heading: 10, headingAccuracy: 100, speed: 100, speedAccuracy: 100);
-      return pos;
+      return null;
     }
 
   }
@@ -2296,7 +2056,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _buildMainServices() {
     return FutureBuilder<List<Map<String, dynamic>>>(
-      future: _fetchServiceData(),
+      future: _mainServicesFuture,
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return _buildShimmerGrid();
@@ -2384,66 +2144,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       },
     ];
 
-    final completer = Completer<List<Map<String, dynamic>>>();
-
-    const maxWaitTime = Duration(seconds: 20);
-    Timer? timeoutTimer;
-
-    // Function to check if data is ready
-    bool isDataReady(List<Map<String, dynamic>> services) {
-      // Check if any service has landmark data available
-      return services.any((service) =>
-      service.containsKey('landmarkData') &&
-          service['landmarkData']['landmarkExist'] == true
-      );
-    }
-
-    // Setup polling to check for data readiness
-    Timer.periodic(Duration(milliseconds: 200), (timer) {
-      // Process landmark data for each service
+    var venueData = await LandmarkDataSource.readCachedVenue();
+    if (venueData.isEmpty) {
       try {
-        for (var service in services) {
-          List<String> buildingIds = List<String>.from(service['buildingId']);
-          bool anyLandmarkExists = false;
-          List<dynamic> allLandmarks = [];
-
-          for (String id in buildingIds) {
-            if (allLandmarkData.containsKey(id)) {
-              if (allLandmarkData[id]['landmarkExist'] == true) {
-                anyLandmarkExists = true;
-              }
-              if (allLandmarkData[id]['landmarks'] is List) {
-                allLandmarks.addAll(
-                    List<dynamic>.from(allLandmarkData[id]['landmarks']));
-              }
-            }
-          }
-
-          service['landmarkData'] = {
-            'landmarkExist': anyLandmarkExists,
-            'landmarks': allLandmarks,
-          };
+        venueData = await LandmarkDataSource.refreshVenue();
+      } catch (error) {
+        debugPrint('Unable to load AIIMSJAMMU landmarks: $error');
+      }
+    }
+    for (final service in services) {
+      final landmarks = <dynamic>[];
+      for (final id in List<String>.from(service['buildingId'])) {
+        final data = venueData[id];
+        if (data != null && data['landmarks'] is List) {
+          landmarks.addAll(data['landmarks'] as List);
         }
-      }catch(e){
-
       }
-
-      // Check if data is ready to be returned
-      if (isDataReady(services)) {
-        timer.cancel();
-        if (timeoutTimer != null) timeoutTimer!.cancel();
-        completer.complete(services);
-      }
-    });
-
-    // Set a timeout just in case
-    timeoutTimer = Timer(maxWaitTime, () {
-      if (!completer.isCompleted) {
-        completer.complete(services);
-      }
-    });
-
-    return completer.future;
+      service['landmarkData'] = {
+        'landmarkExist': landmarks.isNotEmpty,
+        'landmarks': landmarks,
+      };
+    }
+    return services;
   }
   Widget _buildShimmerGrid() {
     return GridView.count(

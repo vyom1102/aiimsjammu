@@ -20,7 +20,7 @@ import '../../config.dart';
 import '../Screens/DoctorProfile.dart';
 import '../Screens/ServiceInfo.dart';
 import '/API/buildingAllApi.dart';
-import '/API/ladmarkApi.dart';
+import 'landmark_data_source.dart';
 import '/Elements/HelperClass.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -177,20 +177,35 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
   // }
 
   void fetchandBuild() async {
-    await fetchlist();
-    setState(() {
-      if (_controller.text.isNotEmpty) {
-        search(_controller.text);
-      } else {
-        // print("Filter cleared");
-        topSearchesFunc();
+    final cached = await LandmarkDataSource.readCachedVenue();
+    if (!mounted) return;
+    _showLandmarks(cached);
+    try {
+      final fresh = await LandmarkDataSource.refreshVenue();
+      if (mounted) _showLandmarks(fresh);
+    } catch (error) {
+      debugPrint('Unable to refresh search landmarks: $error');
+    }
+  }
 
+  void _showLandmarks(Map<String, Map<String, dynamic>> venueData) {
+    landmarkData = land();
+    for (final data in venueData.values) {
+      landmarkData.mergeLandmarks(land.fromJson(data).landmarks);
+    }
+    if (_controller.text.isNotEmpty) {
+      search(_controller.text);
+    } else {
+      topSearches.clear();
+      topSearchesFunc();
+      setState(() {
         searchResults = [];
         searcCategoryhResults = [];
         vall = -1;
-      }
-    });
+      });
+    }
   }
+
   void topSearchesFunc(){
     setState(() {
       topSearches.add(Container(margin:EdgeInsets.only(left: 26,top: 12,bottom: 12),child: Row(
@@ -210,7 +225,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
           )
         ],
       ),));
-      landmarkData.landmarksMap!.forEach((key, value) {
+      landmarkData.landmarksMap?.forEach((key, value) {
         if (value.name != null && value.element!.subType != "beacon") {
           if(value.priority!=null && value.priority!>1){
             topCategory = true;
@@ -232,16 +247,6 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
       });
     });
   }
-  Future<void> fetchlist() async {
-
-    buildingAllApi.getStoredAllBuildingID().forEach((key, value) async {
-      await landmarkApi().fetchLandmarkData(id: key).then((value) {
-        landmarkData.mergeLandmarks(value.landmarks);
-      });
-    });
-
-  }
-
   void initSpeech() async {
     speechEnabled = await speetchText.initialize();
     setState(() {});
