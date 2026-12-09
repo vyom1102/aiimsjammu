@@ -10,7 +10,6 @@ import 'package:string_similarity/string_similarity.dart';
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:fuzzy/fuzzy.dart';
 import 'package:hive/hive.dart';
 import 'package:hive_flutter/adapters.dart';
 import 'package:geolocator/geolocator.dart';
@@ -120,8 +119,9 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
   void initState() {
     super.initState();
     _loadDeviceLocation();
-    getUserDataFromHive();
-    checkForReload();
+    getUserDataFromHive().then((_) {
+      if (mounted) checkForReload();
+    });
     fetchandBuild();
     _controller.addListener(_onSearchChanged);
 
@@ -154,6 +154,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
   }
   Future<void> getUserDataFromHive() async {
     final signInBox = await Hive.openBox('SignInDatabase');
+    if (!mounted) return;
     setState(() {
       userId = signInBox.get("userId");
       accessToken = signInBox.get("accessToken");
@@ -370,31 +371,27 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
 
   void checkForReload() {
     if (DashboardListBox.containsKey('_doctors')) {
-      _doctors = DashboardListBox.get('_doctors');
-      print(_doctors);
+      _doctors = List<dynamic>.from(DashboardListBox.get('_doctors'));
       locations = _doctors
-          .map((doctor) => doctor['locationName'] as String)
+          .map((doctor) => doctor['locationName']?.toString() ?? '')
           .toSet();
       setState(() {});
-    } else {
-      _loadDoctorsFromAPI();
     }
+    _loadDoctorsFromAPI();
 
     if(DashboardListBox.containsKey('_services')){
-      _services = DashboardListBox.get('_services');
+      _services = List<dynamic>.from(DashboardListBox.get('_services'));
       print('_loadServicesFromAPI FROM DATABASE');
-
-    }else{
-      _loadServicesFromAPI();
-      print('_loadServicesFromAPI API CALL');
     }
+    _loadServicesFromAPI();
+    if (_controller.text.isNotEmpty) search(_controller.text);
 
   }
   Future<void> _loadDoctorsFromAPI() async {
     try {
       final response = await http.get(
 
-        Uri.parse("${AppConfig.baseUrl}/secured/hospital/all-doctors/66210fd6360138500a3f1f62"),
+        Uri.parse("${AppConfig.baseUrl}/secured/hospital/all-doctors/6673e7a3b92e69bc7f4b40ae"),
         headers: {
           'Content-Type': 'application/json',
           "x-access-token": '$accessToken',
@@ -405,12 +402,14 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
         print("doctor fetched from api");
 
         if (responseData.containsKey('data') && responseData['data'] is List) {
+          if (!mounted) return;
           setState(() {
             _doctors = responseData['data'];
             _filteredDoctors = _doctors;
 
             DashboardListBox.put('_doctors', responseData['data']);
           });
+          if (_controller.text.isNotEmpty) search(_controller.text);
         } else {
           throw Exception('Response data does not contain the expected list of doctors under the "DoctorData" key');
         }
@@ -432,7 +431,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
     try {
 
       final response = await http.get(
-        Uri.parse("${AppConfig.baseUrl}/secured/hospital/all-services/66210fd6360138500a3f1f62"),
+        Uri.parse("${AppConfig.baseUrl}/secured/hospital/all-services/6673e7a3b92e69bc7f4b40ae"),
         headers: {
           'Content-Type': 'application/json',
           "x-access-token": '$accessToken',
@@ -444,22 +443,21 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
 
         if (responseData.containsKey('data') &&
             responseData['data'] is List) {
+          if (!mounted) return;
           setState(() {
             _services = responseData['data'];
             DashboardListBox.put('_services', responseData['data']);
 
 
           });
-        }else if (response.statusCode == 403) {
+          if (_controller.text.isNotEmpty) search(_controller.text);
+        } else {
+          throw const FormatException('Services response has no data list');
+        }
+      } else if (response.statusCode == 403) {
           String newAccessToken = await RefreshTokenAPI.refresh();
           accessToken = newAccessToken;
           _loadServicesFromAPI();
-
-        } else {
-          throw Exception(
-              'Response data does not contain the expected list of doctors under the "DoctorData" key');
-        }
-        _services.sort((a, b) => a['endTime'].compareTo(b['endTime']));
       } else {
         throw Exception('Failed to load data: ${response.statusCode}');
       }
@@ -511,6 +509,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
 
   void search(String searchText) {
     setState(() {
+      searchResults1.clear();
       if (searchText.isNotEmpty) {
         print("Searching for: $searchText");
 
@@ -531,97 +530,56 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
           }
         }
 
-        if (matchedCategory != null) {
-          category = true;
-          topCategory = false;
-
-          vall = optionList.indexOf(matchedCategory);
-
-          searcCategoryhResults.clear();
-          optionListItemBuildingName.clear();
-
-          if (landmarkData.landmarksMap != null) {
-            landmarkData.landmarksMap!.forEach((key, value) {
-              if (searcCategoryhResults.length < 10) {
-                if (value.name != null && value.element!.subType != "beacons") {
-                  final lowerCaseName = value.name!.toLowerCase();
-                  if (lowerCaseName.contains(matchedCategory!) ||
-                      relatedTerms[matchedCategory]!.any((term) => lowerCaseName.startsWith(term))) {
-                    optionListItemBuildingName.add(value.buildingName!);
-                  }
-                }
-              }
-            });
-            // optionListItemBuildingName.forEach((element) {
-            //   searcCategoryhResults.add(SearchpageCategoryResults(
-            //     name: matchedCategory!,
-            //     buildingName: element,
-            //     onClicked: onVenueClicked,
-            //   ));
-            // });
-          }
-          print("Category search results: ${searcCategoryhResults.length}");
-        } else {
           category = false;
           topCategory = false;
-
-          vall = -1;
+          vall = matchedCategory == null ? -1 : optionList.indexOf(matchedCategory);
           searchResults.clear();
 
-          int locationCount = 0, courseCount = 0, serviceCount = 0;
+          int locationCount = 0;
 
           print("Searching landmarks...");
-          if (landmarkData.landmarksMap != null) {
-            landmarkData.landmarksMap!.forEach((key, value) {
-              if (locationCount < 30 && searchResults.length < 50) {
-                if (value.name != null && value.element!.subType != "beacon") {
-                  String normalizedSearchText = normalizeText(searchText);
-                  String normalizedValueName = normalizeText(value.name!);
-
-                  if (partialMatch(normalizedValueName, normalizedSearchText)) {
-                    final fuse = Fuzzy(
-                      [normalizedSearchText],
-                      options: FuzzyOptions(
-                        findAllMatches: true,
-                        tokenize: true,
-                        threshold: 1,
-                      ),
-                    );
-                    final result = fuse.search(normalizedSearchText);
-                    print("Landmark match found: ${value.name}");
-                    result.forEach((fuseResult) {
-                      if (fuseResult.score < 0.5) {
-                        print("got into this");
-                        searchResults.add(SearchpageResults(
-                          name: value.name!,
-                          location: value.buildingID == buildingAllApi.outdoorID?"${value.venueName}":"Floor ${value.floor}, ${value.buildingName}, ${value.venueName}",
-                          onClicked: onVenueClicked,
-                          ID: value.properties!.polyId!,
-                          bid: value.buildingID!,
-                          floor: value.floor!,
-                          coordX: value.coordinateX!,
-                          coordY: value.coordinateY!,
-                          accessible: value.element!.subType=="restRoom" && value.properties!.washroomType=="Handicapped"? "true":"false", distance: _distanceTo(value),
-                        ));
-                        locationCount++;
-                      }
-                    });
-                  }
-
-
-                }
-              }
-            });
+          for (final value in landmarkData.landmarks ?? <Landmarks>[]) {
+            if (locationCount >= 30) break;
+            if (value.name == null || value.element?.subType == 'beacon') continue;
+            final normalizedName = normalizeText(value.name!);
+            final normalizedQuery = normalizeText(searchText);
+            final categoryMatch = matchedCategory != null &&
+                (normalizedName.contains(matchedCategory) ||
+                 relatedTerms[matchedCategory]!.any((term) =>
+                     normalizedName.contains(term.trim())) ||
+                 value.element?.subType?.toLowerCase() == matchedCategory);
+            if (!partialMatch(normalizedName, normalizedQuery) && !categoryMatch) {
+              continue;
+            }
+            searchResults.add(SearchpageResults(
+              name: value.name!,
+              location: value.buildingID == buildingAllApi.outdoorID
+                  ? '${value.venueName}'
+                  : 'Floor ${value.floor}, ${value.buildingName}, ${value.venueName}',
+              onClicked: onVenueClicked,
+              ID: value.properties!.polyId!,
+              bid: value.buildingID!,
+              floor: value.floor!,
+              coordX: value.coordinateX!,
+              coordY: value.coordinateY!,
+              accessible: value.element!.subType == 'restRoom' &&
+                      value.properties!.washroomType == 'Handicapped'
+                  ? 'true' : 'false',
+              distance: _distanceTo(value),
+            ));
+            locationCount++;
           }
 
           print("Searching doctors...");
           if(!widget.fromNavigation)
             for (var doctor in _doctors) {
-              if (courseCount < 3 && searchResults.length < 10) {
-                String courseName = doctor['name'] ?? '';
-                String locationName = doctor['locationName'] ?? '';
+              {
+                String courseName = doctor['name']?.toString() ?? '';
+                String locationName = doctor['locationName']?.toString() ?? '';
+                String speciality = doctor['speciality']?.toString() ?? '';
                 if (courseName.toLowerCase().contains(searchText.toLowerCase()) ||
-                    locationName.toLowerCase().contains(searchText.toLowerCase())) {
+                    locationName.toLowerCase().contains(searchText.toLowerCase()) ||
+                    speciality.toLowerCase().contains(searchText.toLowerCase())) {
                   searchResults1.add(ClassroomCourseResult(
                     courseName: courseName,
                     locationName: locationName,
@@ -633,10 +591,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                       );
                     },
                   ));
-                  courseCount++;
                 }
-              } else {
-                break;
               }
             }
 
@@ -645,9 +600,9 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
 
           if(!widget.fromNavigation)
             for (var service in _services) {
-              if (serviceCount < 2 && searchResults.length < 10) {
-                String serviceName = service['name'] ?? '';
-                String serviceLocation = service['locationName'] ?? '';
+              {
+                String serviceName = service['name']?.toString() ?? '';
+                String serviceLocation = service['locationName']?.toString() ?? '';
                 if (serviceName.toLowerCase().contains(searchText.toLowerCase()) ||
                     serviceLocation.toLowerCase().contains(searchText.toLowerCase())) {
                   print("Service match found: $serviceName at $serviceLocation");
@@ -678,13 +633,10 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                       );
                     },
                   ));
-                  serviceCount++;
                 }
-              } else {
-                break;
               }
             }
-          if (searchResults.isEmpty) {
+          if (searchResults.isEmpty && searchResults1.isEmpty) {
             print("No exact matches found, performing similarity search...");
 
             double similarityThreshold = 0.8;
@@ -740,8 +692,8 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
             // }
 
             print("Searching services with similarity...");
-            for (var service in _services) {
-              if (serviceCount < 2 && searchResults.length < 10) {
+            if (!widget.fromNavigation) for (var service in _services) {
+              {
                 String serviceName = service['name'] ?? '';
                 String serviceLocation = service['locationName'] ?? '';
                 if (StringSimilarity.compareTwoStrings(serviceName.toLowerCase(), searchText.toLowerCase()) > similarityThreshold ||
@@ -774,10 +726,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                       );
                     },
                   ));
-                  serviceCount++;
                 }
-              } else {
-                break;
               }
             }
 
@@ -785,9 +734,9 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
           } else {
             print("Total search results: ${searchResults.length}");
           }
-        }
       } else {
         print("Search text is empty");
+        category = false;
         searchResults = [];
         searcCategoryhResults = [];
       }
