@@ -13,6 +13,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:fuzzy/fuzzy.dart';
 import 'package:hive/hive.dart';
 import 'package:hive_flutter/adapters.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../API/RefreshTokenAPI.dart';
 import '../../APIMODELS/landmark.dart';
 import '../../Elements/SearchpageResults.dart';
@@ -111,9 +112,14 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
   List<Widget> topSearches=[];
   List<dynamic> _doctors = [];
   List<dynamic> _filteredDoctors = [];
+  double? _deviceLatitude;
+  double? _deviceLongitude;
+  double? _mainEntryLatitude;
+  double? _mainEntryLongitude;
   @override
   void initState() {
     super.initState();
+    _loadDeviceLocation();
     getUserDataFromHive();
     checkForReload();
     fetchandBuild();
@@ -193,6 +199,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
     for (final data in venueData.values) {
       landmarkData.mergeLandmarks(land.fromJson(data).landmarks);
     }
+    _findMainEntry();
     if (_controller.text.isNotEmpty) {
       search(_controller.text);
     } else {
@@ -203,6 +210,73 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
         searcCategoryhResults = [];
         vall = -1;
       });
+    }
+  }
+
+  void _findMainEntry() {
+    _mainEntryLatitude = null;
+    _mainEntryLongitude = null;
+    for (final landmark in landmarkData.landmarks ?? <Landmarks>[]) {
+      if (landmark.buildingID != buildingAllApi.outdoorID ||
+          landmark.element?.subType?.toLowerCase() != 'main entry') {
+        continue;
+      }
+      final latitude = double.tryParse(landmark.properties?.latitude ?? '');
+      final longitude = double.tryParse(landmark.properties?.longitude ?? '');
+      if (latitude == null || longitude == null) continue;
+      _mainEntryLatitude = latitude;
+      _mainEntryLongitude = longitude;
+      if (landmark.name?.toLowerCase().contains('main entry/exit') == true) {
+        break;
+      }
+    }
+  }
+
+  int _distanceTo(Landmarks landmark) {
+    final latitude = double.tryParse(landmark.properties?.latitude ?? '');
+    final longitude = double.tryParse(landmark.properties?.longitude ?? '');
+    final originLatitude = _deviceLatitude ?? _mainEntryLatitude;
+    final originLongitude = _deviceLongitude ?? _mainEntryLongitude;
+    if (latitude == null || longitude == null ||
+        originLatitude == null || originLongitude == null) {
+      return 10000; // SearchpageResults hides distance when coordinates are absent.
+    }
+    return Geolocator.distanceBetween(
+      originLatitude, originLongitude, latitude, longitude,
+    ).round();
+  }
+
+  Future<void> _loadDeviceLocation() async {
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.whileInUse &&
+          permission != LocationPermission.always) return;
+
+      final lastKnown = await Geolocator.getLastKnownPosition();
+      if (lastKnown != null) {
+        _setDeviceLocation(lastKnown);
+      }
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final current = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      ).timeout(const Duration(seconds: 5));
+      _setDeviceLocation(current);
+    } catch (error) {
+      debugPrint('Unable to obtain search location: $error');
+    }
+  }
+
+  void _setDeviceLocation(Position position) {
+    if (!mounted) return;
+    _deviceLatitude = position.latitude;
+    _deviceLongitude = position.longitude;
+    if (_controller.text.isNotEmpty) {
+      search(_controller.text);
+    } else {
+      topSearches.clear();
+      topSearchesFunc();
     }
   }
 
@@ -239,7 +313,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
               bid: value.buildingID!,
               floor: value.floor!,
               coordX: value.coordinateX!,
-              coordY: value.coordinateY!, accessible: '', distance: 0,
+              coordY: value.coordinateY!, accessible: '', distance: _distanceTo(value),
             ));
           }
 
@@ -527,7 +601,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                           floor: value.floor!,
                           coordX: value.coordinateX!,
                           coordY: value.coordinateY!,
-                          accessible: value.element!.subType=="restRoom" && value.properties!.washroomType=="Handicapped"? "true":"false", distance: 0,
+                          accessible: value.element!.subType=="restRoom" && value.properties!.washroomType=="Handicapped"? "true":"false", distance: _distanceTo(value),
                         ));
                         locationCount++;
                       }
@@ -631,7 +705,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                         bid: value.buildingID!,
                         floor: value.floor!,
                         coordX: value.coordinateX!,
-                        coordY: value.coordinateY!, accessible: '', distance: 0,
+                        coordY: value.coordinateY!, accessible: '', distance: _distanceTo(value),
                       ));
                       locationCount++;
                     }
