@@ -14,7 +14,7 @@ import 'package:shimmer/shimmer.dart';
 
 import '../../API/DeleteApi.dart';
 import '../../API/RefreshTokenAPI.dart';
-import '../../LOGIN SIGNUP/SignIn.dart';
+import 'guest_entry.dart';
 import '../../config.dart';
 import '../Widgets/Translator.dart';
 import '../Widgets/WebSocketDriver.dart';
@@ -589,18 +589,15 @@ class _EditProfileState extends State<EditProfile> {
                   print(token);
                   print(signInBox.keys);
                   LocationTrackingService().stopTracking();
-                  signInBox.clear();
-                  print("Local database cleared");
-                  print(signInBox.keys);
-
                   Future<bool> response = DeleteApi.deleteData();
                   if (await response) {
-                    signInBox.clear();
+                    await signInBox.clear();
+                    await userListBox.clear();
                     print("Local database cleared");
                     print(signInBox.keys);
                     Navigator.pushAndRemoveUntil(
                       context,
-                      MaterialPageRoute(builder: (context) => SignIn()),
+                      MaterialPageRoute(builder: (context) => const GuestEntry()),
                           (route) => false,
                     );
                   } else {

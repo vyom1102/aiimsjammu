@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 
 import '../service/map_calling_function.dart';
+import '../AiimsJammu/Screens/guest_entry.dart';
 
 class Deeplink{
   static String? initialDocId; // To store the initial doctor's ID from the deep link
@@ -43,7 +44,9 @@ class Deeplink{
         initialServiceId = serviceId;
       }
     } else if (uri.toString().contains("iwayplus://auth")) {
-      Navigator.pushNamed(context, 'signIn');
+      if (signinBox.get('accessToken') == null) {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GuestEntry()));
+      }
     } else if(uri.toString().contains("iwayplus://${appName}/landmark")){
       final b = uri!.queryParameters['bid'];
       final l = uri!.queryParameters['landmark'];

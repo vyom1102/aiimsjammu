@@ -19,7 +19,7 @@ import '/AiimsJammu/Screens/QrScanner.dart';
 // import '/Navigation.dart';
 
 import './AiimsJammu/Screens/HomePage.dart';
-import 'AiimsJammu/Screens/ProfilePage.dart';
+import 'AiimsJammu/Screens/guest_account.dart';
 import 'AiimsJammu/Widgets/upgradeAlert.dart';
 import 'DATABASE/BOXES/BuildingAllAPIModelBOX.dart';
 import 'DATABASE/BOXES/LandMarkApiModelBox.dart';
@@ -38,13 +38,13 @@ class _MainScreenState extends State<MainScreen> {
   final ws = wsocket("com.iwayplus.aiimsjammu");
 
 
-  final screens = [
+  List<Widget> get screens => [
     HomePage(),
     GlobalSearchPage(voiceInputEnabled: false,frombottombar: true,),
     // GlobalSearchPage(voiceInputEnabled: false),
     QRScannerScreen(),
     FavouriteRGCIScreen(),
-    ProfilePage(),
+    const GuestAccount(),
   ];
 
 
@@ -52,7 +52,9 @@ class _MainScreenState extends State<MainScreen> {
   void initState() {
     super.initState();
     index = widget.initialIndex;
-    checkPermission();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) checkPermission();
+    });
     setIDforWebSocket();
     print(index);
   }
@@ -63,6 +65,7 @@ class _MainScreenState extends State<MainScreen> {
     await requestBluetoothConnectPermission();
     await requestLocationPermission();
     await enableBT();
+    await Permission.notification.request();
   }
   Future<void> enableBT() async {
     BluetoothEnable.enableBluetooth.then((value) {});
@@ -88,6 +91,7 @@ class _MainScreenState extends State<MainScreen> {
 
   Future<void> requestLocationPermission() async {
     final status = await Permission.locationWhenInUse.request();
+    await Hive.box('LocationPermission').put('location', status.isGranted);
     if (status.isGranted) {
       wsocket.message["deviceInfo"]["sensors"]["location"] = true;
       wsocket.message["deviceInfo"]["permissions"]["location"] = true;

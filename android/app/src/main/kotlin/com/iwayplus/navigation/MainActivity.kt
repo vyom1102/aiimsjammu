@@ -14,12 +14,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -33,7 +32,7 @@ import android.location.LocationManager
 class MainActivity : FlutterActivity() {
 
     private lateinit var bluetoothAdapter: BluetoothAdapter
-    private lateinit var bluetoothLeScanner: BluetoothLeScanner
+    private var bluetoothLeScanner: BluetoothLeScanner? = null
     private val deviceDetailsList = mutableListOf<String>()
     private var isScanning = false
 
@@ -142,16 +141,21 @@ class MainActivity : FlutterActivity() {
             // Handle gracefully — maybe prompt to enable Bluetooth
             Log.w("BLE", "Bluetooth is OFF or unavailable")
         }
-        if (!hasPermissions()) {
-            requestPermissions()
-        }
-
         val filter = IntentFilter(BluetoothDevice.ACTION_FOUND)
         registerReceiver(discoveryReceiver, filter)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.iwayplus.aiimsjammu/device_id")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "getDeviceId") {
+                    result.success(Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID))
+                } else {
+                    result.notImplemented()
+                }
+            }
 
         // Bluetooth MethodChannel
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL).setMethodCallHandler { call, result ->
@@ -216,9 +220,8 @@ class MainActivity : FlutterActivity() {
             }
 
             if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
-                Log.d("grant permission","Bluetooth permission")
-                requestPermissions()
-//                return
+                Log.w("BluetoothScan", "Scan permission unavailable")
+                return
             }
 
 //            val scanSettings = ScanSettings.Builder()
@@ -233,7 +236,9 @@ class MainActivity : FlutterActivity() {
 
 
             Log.d("BluetoothScan", "Starting BLE scan...")
-            bluetoothLeScanner.startScan(scanCallback)
+            val scanner = bluetoothAdapter.bluetoothLeScanner ?: return
+            bluetoothLeScanner = scanner
+            scanner.startScan(scanCallback)
 
             isScanning = true
         }
@@ -244,12 +249,12 @@ class MainActivity : FlutterActivity() {
             if (isScanning) {
                 // Check if the required permission is granted
                 if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED) {
-                    bluetoothLeScanner.stopScan(scanCallback)
+                    bluetoothLeScanner?.stopScan(scanCallback)
                     isScanning = false
                     Log.d("BluetoothScan", "Scanning stopped")
                 } else {
                     Log.e("BluetoothScan", "Permission not granted for stopping the scan")
-                    requestPermissions()
+                    isScanning = false
                 }
             } else {
                 Log.d("BluetoothScan", "Scan is not running, no need to stop")
@@ -260,36 +265,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-
-    private fun hasPermissions(): Boolean {
-        val permissions = mutableListOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.BLUETOOTH_SCAN,
-            Manifest.permission.BLUETOOTH_CONNECT
-        )
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            permissions.add(Manifest.permission.BLUETOOTH_ADVERTISE)
-        }
-
-        return permissions.all {
-            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
-        }
-    }
-
-    private fun requestPermissions() {
-        val permissions = mutableListOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.BLUETOOTH_SCAN,
-            Manifest.permission.BLUETOOTH_CONNECT
-        )
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            permissions.add(Manifest.permission.BLUETOOTH_ADVERTISE)
-        }
-
-        ActivityCompat.requestPermissions(this, permissions.toTypedArray(), 101)
-    }
 
     override fun onDestroy() {
         super.onDestroy()

@@ -9,7 +9,7 @@ import 'package:hive/hive.dart';
 import 'package:iwaymaps/AiimsJammu/Screens/BuildingLandmarks.dart';
 import 'package:iwaymaps/AiimsJammu/Screens/DirectoryScreen.dart';
 import 'package:iwaymaps/AiimsJammu/Widgets/GlobalSearch.dart';
-import 'package:iwaymaps/LOGIN%20SIGNUP/SignIn.dart';
+import 'guest_entry.dart';
 import 'package:lottie/lottie.dart';
 import 'package:new_version_plus/new_version_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -124,14 +124,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     checkForReload();
     versionApiCall();
     isUserValid();
-    checkPermission();
-    requestNotificationPermission();
     // SingletonFunctionController().executeFunction(buildingAllApi.allBuildingID);
     // SingletonFunctionController().mapCLustring.initMarkers();
     index = 0;
     _scrollController = ScrollController(initialScrollOffset: 140.0);
     // requestStoragePermission();
-    requestMicPermission();
   }
   Future<bool> requestMicPermission() async {
     var status = await Permission.microphone.status;
@@ -437,7 +434,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if(refreshToken1=="400"){
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (context) => SignIn()),
+          MaterialPageRoute(builder: (context) => const GuestEntry()),
               (route) => false,
         );
       }

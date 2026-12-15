@@ -35,6 +35,15 @@ import CoreLocation
         GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
         let messenger = engineBridge.applicationRegistrar.messenger()
 
+        let deviceIdChannel = FlutterMethodChannel(name: "com.iwayplus.aiimsjammu/device_id", binaryMessenger: messenger)
+        deviceIdChannel.setMethodCallHandler { (call, result) in
+            if call.method == "getDeviceId" {
+                result(UIDevice.current.identifierForVendor?.uuidString)
+            } else {
+                result(FlutterMethodNotImplemented)
+            }
+        }
+
         // Register GPS Streaming EventChannel
         let gpsChannel = FlutterEventChannel(name: gpsChannelName, binaryMessenger: messenger)
         gpsChannel.setStreamHandler(GPSStreamHandler())

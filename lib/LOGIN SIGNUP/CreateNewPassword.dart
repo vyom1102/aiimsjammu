@@ -8,7 +8,7 @@ import 'dart:math';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:iwaymaps/Elements/HelperClass.dart';
 import 'LOGIN SIGNUP APIS/APIS/SignInAPI.dart';
-import 'SignIn.dart';
+import '../AiimsJammu/Screens/guest_entry.dart';
 
 class CreateNewPassword extends StatefulWidget {
   final String otp;
@@ -515,7 +515,7 @@ class _CreateNewPasswordState extends State<CreateNewPassword> {
                                                                     MaterialPageRoute(
                                                                       builder:
                                                                           (context) =>
-                                                                              const SignIn(),
+                                                                              const GuestEntry(),
                                                                     ),
                                                                     (Route<dynamic>
                                                                             route) =>

@@ -10,7 +10,7 @@ import '../../websocket/interactionManager.dart';
 import '../Widgets/Translator.dart';
 import '../Widgets/WebSocketDriver.dart';
 import '../Widgets/UserContact.dart';
-import '/LOGIN%20SIGNUP/SignIn.dart';
+import 'guest_entry.dart';
 import '/AiimsJammu/Screens/EditProfile.dart';
 import '/AiimsJammu/Screens/FavouriteRGCIScreen.dart';
 import '/AiimsJammu/Screens/Help&SupportScreen.dart';
@@ -96,7 +96,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (context) => SignIn()),
+          MaterialPageRoute(builder: (context) => const GuestEntry()),
         );
       } else {
         print('error deleting');

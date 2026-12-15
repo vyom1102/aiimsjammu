@@ -152,7 +152,7 @@
 // }
 //
 import 'package:flutter/material.dart';
-import 'package:iwaymaps/LOGIN%20SIGNUP/SignIn.dart';
+import 'guest_entry.dart';
 import 'dart:async';
 
 import 'package:lottie/lottie.dart';
@@ -202,7 +202,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       if (splashRoute == null) return;
       Navigator.of(context).replace(
         oldRoute: splashRoute,
-        newRoute: MaterialPageRoute(builder: (context) => SignIn()),
+        newRoute: MaterialPageRoute(builder: (context) => const GuestEntry()),
       );
     });
   }

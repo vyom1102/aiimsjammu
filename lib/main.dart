@@ -12,12 +12,12 @@ import 'package:iwaymaps/websocket/navigationLogManager.dart';
 import 'package:iwaymaps/websocket/sessionManager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_localization/flutter_localization.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '/localization/locales.dart';
 import 'AiimsJammu/Screens/DoctorProfile1.dart';
 import 'AiimsJammu/Screens/ServiceInfo1.dart';
-import 'AiimsJammu/Screens/SplashScreen.dart';
+import 'AiimsJammu/Screens/guest_entry.dart';
+import 'API/guest_signup.dart';
 import 'DATABASE/openAppBoxes.dart';
 import 'config.dart';
 import 'Elements/deeplinks.dart';
@@ -77,11 +77,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver{
   String? initialDocId;
   String? initialServiceId;
   bool isLocating=false;
+  bool _migratingExistingUser = false;
+  late final Future<bool> _startupSessionFuture;
   late io.Socket _socket;
   wsocket soc = wsocket("com.iwayplus.aiimsjammu");
 
   @override
   void initState() {
+    super.initState();
     WidgetsBinding.instance.addObserver(this);
     SessionManager().startSession();
     configureLocalization();
@@ -93,7 +96,28 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver{
     // link that cold-started the app on this stream.
     _linkSubscription = AppLinks().uriLinkStream.listen(_onDeepLink);
 
-    super.initState();
+    _startupSessionFuture = _restoreSession();
+    _migrateExistingUser();
+
+  }
+
+  Future<bool> _restoreSession() async {
+    if (Hive.box('SignInDatabase').get('accessToken') != null) return true;
+    return GuestSignup.signInExistingGuest();
+  }
+
+  Future<void> _migrateExistingUser() async {
+    if (_migratingExistingUser) return;
+    _migratingExistingUser = true;
+    try {
+      await GuestSignup.migrateExistingSession();
+    } catch (error) {
+      // The existing session remains available; retry when the app resumes.
+      debugPrint('Guest migration failed: $error');
+    } finally {
+      _migratingExistingUser = false;
+      if (mounted) setState(() {});
+    }
   }
 
   @override
@@ -160,6 +184,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver{
     } else if (state == AppLifecycleState.resumed) {
       // App came to foreground
       print("App is in the foreground");
+      _migrateExistingUser();
     }
   }
 
@@ -168,26 +193,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver{
 
     });
   }
-  var locBox=Hive.box('LocationPermission');
-  Future<void> requestLocationPermission() async {
-    final status = await Permission.location.request();
-    print(status);
-
-    await locBox.put('location', (status.isGranted)?true:false);
-    if (status.isGranted){
-
-      print('location permission granted');
-
-
-
-    } else if(status.isPermanentlyDenied) {
-      print('location permission is permanently granted');
-    }else{
-      print("location permission is granted");
-    }
-  }
-
-
+  Widget _mainScreen() => MainScreen(
+    key: ValueKey(Hive.box('SignInDatabase').get('isGuest') == true),
+    initialIndex: 0,
+  );
   @override
   Widget build(BuildContext context) {
     bool isIOS = Platform.isIOS;
@@ -197,7 +206,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver{
     }else if(isAndroid){
       print("Android");
     }
-    requestLocationPermission();
     return
       MaterialApp(
       navigatorKey: rootNavigatorKey,
@@ -211,52 +219,36 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver{
         ),
       ),
       home: FutureBuilder<bool>(
-        future: null,
+        future: _startupSessionFuture,
         builder: (BuildContext context, AsyncSnapshot<bool> snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return CircularProgressIndicator();
+          if (snapshot.connectionState != ConnectionState.done) {
+            return Scaffold(
+              backgroundColor: Colors.white,
+              body: Center(child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset('assets/images/signinlogo.png', width: 88),
+                  const SizedBox(height: 14),
+                  const Text('AIIMS JAMMU NAVIGATION',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 22),
+                  const CircularProgressIndicator(),
+                ],
+              )),
+            );
           }
-          if (snapshot.hasError) {
-            return Text(snapshot.error.toString());
+          if (snapshot.data != true) return const GuestEntry();
+
+          if (initialDocId != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              Navigator.pushNamed(context, '/doctor/$initialDocId');
+            });
+          } else if (initialServiceId != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              Navigator.pushNamed(context, '/service/$initialServiceId');
+            });
           }
-
-          final bool isUserAuthenticated = snapshot.data ?? false;
-
-          if (!isUserAuthenticated) {
-            var signInDatabaseBox = Hive.box('SignInDatabase');
-            if (!signInDatabaseBox.containsKey("accessToken")) {
-              return SplashScreen();
-            } else {
-              if (initialDocId != null) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  Navigator.pushNamed(context, '/doctor/$initialDocId');
-                });
-                return MainScreen(initialIndex: 0);
-              } else if (initialServiceId != null) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  Navigator.pushNamed(context, '/service/$initialServiceId');
-                });
-                return MainScreen(initialIndex: 0);
-              } else {
-                return MainScreen(initialIndex: 0);
-              }
-            }
-          } else {
-
-            if (initialDocId != null) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                Navigator.pushNamed(context, '/doctor/$initialDocId');
-              });
-              return MainScreen(initialIndex: 0);
-            } else if (initialServiceId != null) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                Navigator.pushNamed(context, '/service/$initialServiceId');
-              });
-              return MainScreen(initialIndex: 0);
-            } else {
-              return MainScreen(initialIndex: 0);
-            }
-          }
+          return _mainScreen();
         },
       ),
       supportedLocales: [
