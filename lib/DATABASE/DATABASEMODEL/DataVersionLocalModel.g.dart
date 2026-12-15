@@ -8,7 +8,7 @@ part of 'DataVersionLocalModel.dart';
 
 class DataVersionLocalModelAdapter extends TypeAdapter<DataVersionLocalModel> {
   @override
-  final int typeId = 10;
+  final int typeId = 113;
 
   @override
   DataVersionLocalModel read(BinaryReader reader) {

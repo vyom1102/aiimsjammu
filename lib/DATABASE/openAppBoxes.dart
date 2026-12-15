@@ -9,8 +9,8 @@ import 'DATABASEMODEL/LocalNotificationAPIDatabaseModel.dart';
 /// Registers the app's Hive adapters and opens every box the app reads with
 /// `Hive.box(...)`. `Hive.init` must already have been called.
 ///
-/// These used to be opened by `NavigationSDK.initializeapp`; navigation is now
-/// the hosted web map, which keeps its own storage inside the WebView.
+/// The SDK maintains its own navigation caches; these boxes belong to the host
+/// app and its screens.
 Future<void> openAppBoxes() async {
   _register(LandMarkApiModelAdapter());
   _register(BuildingAllAPIModelAdapter());
@@ -20,12 +20,12 @@ Future<void> openAppBoxes() async {
 
   // Cached API responses. They were written by navigation_sdk's own model
   // classes, so if an old entry can't be read the cache is dropped and refetched.
-  await _openCache<LandMarkApiModel>('LandMarkApiModelFile');
-  await _openCache<BuildingAllAPIModel>('BuildingAllAPIModelFile');
-  await _openCache<BuildingAPIModel>('BuildingAPIModelFile');
-  await _openCache<DataVersionLocalModel>('DataVersionLocalModelFile');
+  await _openCache<LandMarkApiModel>('AiimsLandMarkApiModelFile');
+  await _openCache<BuildingAllAPIModel>('AiimsBuildingAllAPIModelFile');
+  await _openCache<BuildingAPIModel>('AiimsBuildingAPIModelFile');
+  await _openCache<DataVersionLocalModel>('AiimsDataVersionLocalModelFile');
   await _openCache<LocalNotificationAPIDatabaseModel>(
-      'LocalNotificationAPIDatabaseModel');
+      'AiimsLocalNotificationAPIDatabaseModel');
 
   for (final name in const [
     'SignInDatabase',

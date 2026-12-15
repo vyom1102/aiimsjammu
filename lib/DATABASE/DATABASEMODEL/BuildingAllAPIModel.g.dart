@@ -8,7 +8,7 @@ part of 'BuildingAllAPIModel.dart';
 
 class BuildingAllAPIModelAdapter extends TypeAdapter<BuildingAllAPIModel> {
   @override
-  final int typeId = 3;
+  final int typeId = 111;
 
   @override
   BuildingAllAPIModel read(BinaryReader reader) {

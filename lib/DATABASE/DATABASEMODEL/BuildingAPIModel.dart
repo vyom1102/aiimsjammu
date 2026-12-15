@@ -1,7 +1,7 @@
 import 'package:hive/hive.dart';
 part 'BuildingAPIModel.g.dart';
 
-@HiveType(typeId: 6)
+@HiveType(typeId: 112)
 class BuildingAPIModel extends HiveObject{
   @HiveField(0)
   Map<String, dynamic> responseBody;

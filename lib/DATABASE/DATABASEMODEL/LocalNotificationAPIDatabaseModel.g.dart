@@ -9,7 +9,7 @@ part of 'LocalNotificationAPIDatabaseModel.dart';
 class LocalNotificationAPIDatabaseModelAdapter
     extends TypeAdapter<LocalNotificationAPIDatabaseModel> {
   @override
-  final int typeId = 25;
+  final int typeId = 114;
 
   @override
   LocalNotificationAPIDatabaseModel read(BinaryReader reader) {

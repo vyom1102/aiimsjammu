@@ -8,7 +8,7 @@ part of 'LandMarkApiModel.dart';
 
 class LandMarkApiModelAdapter extends TypeAdapter<LandMarkApiModel> {
   @override
-  final int typeId = 0;
+  final int typeId = 110;
 
   @override
   LandMarkApiModel read(BinaryReader reader) {
